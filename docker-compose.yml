@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - rootone-data:/data # keeps the database when the container is rebuilt
+
+volumes:
+  rootone-data:
