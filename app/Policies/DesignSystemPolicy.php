@@ -14,6 +14,12 @@ class DesignSystemPolicy
         return $system->roleOf($user) !== null;
     }
 
+    // Create, change and delete tokens.
+    public function editContent(User $user, DesignSystem $system): bool
+    {
+        return in_array($system->roleOf($user), [Role::Owner, Role::Editor], true);
+    }
+
     public function update(User $user, DesignSystem $system): bool
     {
         return $system->roleOf($user) === Role::Owner;

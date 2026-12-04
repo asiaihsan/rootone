@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'slug', 'description', 'is_public', 'figma_file_key', 'figma_token', 'owner_id'])]
@@ -34,6 +35,11 @@ class DesignSystem extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
+    }
+
+    public function tokens(): HasMany
+    {
+        return $this->hasMany(Token::class);
     }
 
     // The user's role in this system, or null if they are not a member.

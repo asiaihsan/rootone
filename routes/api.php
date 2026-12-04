@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DesignSystemController;
 use App\Http\Controllers\Api\MemberController;
+use App\Http\Controllers\Api\TokenController;
 use Illuminate\Support\Facades\Route;
 
 // Every URL in this file starts with /api/v1 (set in bootstrap/app.php).
@@ -23,11 +24,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/systems/{system}', [DesignSystemController::class, 'update'])->can('update', 'system');
     Route::delete('/systems/{system}', [DesignSystemController::class, 'destroy'])->can('delete', 'system');
 
-    // scopeBindings: {user} must be a member of {system}, otherwise 404.
+    // scopeBindings: {user} and {token} must belong to {system}, otherwise 404.
     Route::scopeBindings()->group(function () {
         Route::get('/systems/{system}/members', [MemberController::class, 'index'])->can('view', 'system');
         Route::post('/systems/{system}/members', [MemberController::class, 'store'])->can('manageMembers', 'system');
         Route::patch('/systems/{system}/members/{user}', [MemberController::class, 'update'])->can('manageMembers', 'system');
         Route::delete('/systems/{system}/members/{user}', [MemberController::class, 'destroy'])->can('manageMembers', 'system');
+
+        Route::get('/systems/{system}/tokens', [TokenController::class, 'index'])->can('view', 'system');
+        Route::post('/systems/{system}/tokens', [TokenController::class, 'store'])->can('editContent', 'system');
+        Route::post('/systems/{system}/tokens/import', [TokenController::class, 'import'])->can('editContent', 'system');
+        Route::get('/systems/{system}/tokens/{token}', [TokenController::class, 'show'])->can('view', 'system');
+        Route::patch('/systems/{system}/tokens/{token}', [TokenController::class, 'update'])->can('editContent', 'system');
+        Route::delete('/systems/{system}/tokens/{token}', [TokenController::class, 'destroy'])->can('editContent', 'system');
     });
 });

@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\TokenSource;
+use App\Enums\TokenType;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+// A design token (a color, a spacing...). Not a login token: Sanctum handles those.
+#[Fillable(['name', 'type', 'value', 'group', 'description', 'source'])]
+class Token extends Model
+{
+    protected $attributes = ['source' => 'manual'];
+
+    protected function casts(): array
+    {
+        return [
+            'type' => TokenType::class,
+            'source' => TokenSource::class,
+        ];
+    }
+
+    public function designSystem(): BelongsTo
+    {
+        return $this->belongsTo(DesignSystem::class);
+    }
+}
