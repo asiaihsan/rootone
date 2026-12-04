@@ -1,58 +1,140 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Rootone
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Rootone is a REST API that keeps all the design values of a team (colors, spacing, typography, radius) in one place. These values are called **design tokens**.
 
-## About Laravel
-
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+Figma  →  sync into Rootone  →  check quality  →  publish a version  →  developers export CSS or JSON
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Built with Laravel 13, PHP 8.3, SQLite and Sanctum.
 
-## Contributing
+## Use it in your project
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+One command downloads the latest published tokens as a CSS file:
 
-## Code of Conduct
+```bash
+curl -f "http://127.0.0.1:8000/api/v1/systems/rootone-demo/export?format=css" --create-dirs -o src/tokens.css
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```css
+:root {
+  --primary-500: #1E3A5F;
+  --spacing-md: 16px;
+}
+```
 
-## Security Vulnerabilities
+For a private system, add your token: `-H "Authorization: Bearer YOUR_TOKEN"`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Setup
 
-## License
+### With Docker
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+docker compose up --build
+```
+
+The API runs at `http://127.0.0.1:8000/api/v1`, with demo data already inside.
+
+### Without Docker
+
+You need PHP 8.3 or newer and Composer.
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
+
+To reset everything to the demo data, run `php artisan migrate:fresh --seed`. This deletes all other data.
+
+### Demo users
+
+The password is always `password`. All three are members of the public system `rootone-demo`.
+
+| Email | Role |
+|---|---|
+| owner@example.com | owner |
+| editor@example.com | editor |
+| viewer@example.com | viewer |
+
+### Postman and tests
+
+- Import `postman/Rootone.postman_collection.json` into Postman and run the folders from top to bottom. The login request saves the token for you.
+- Run the automatic tests with `php artisan test`.
+
+## Endpoints
+
+All URLs start with `/api/v1`. `{system}` is the slug of a design system, for example `rootone-demo`.
+
+| Method | URL | What it does | Who |
+|---|---|---|---|
+| POST | `/auth/register` | Create an account | anyone |
+| POST | `/auth/login` | Get a token | anyone |
+| POST | `/auth/logout` | Delete the current token | logged in |
+| GET | `/auth/me` | Show my account | logged in |
+| GET | `/systems` | List my systems | logged in |
+| POST | `/systems` | Create a system | logged in |
+| GET | `/systems/{system}` | Show a system | viewer |
+| PATCH | `/systems/{system}` | Update a system | owner |
+| DELETE | `/systems/{system}` | Delete a system | owner |
+| GET | `/systems/{system}/members` | List members | viewer |
+| POST | `/systems/{system}/members` | Add a member | owner |
+| PATCH | `/systems/{system}/members/{user}` | Change a role | owner |
+| DELETE | `/systems/{system}/members/{user}` | Remove a member | owner |
+| GET | `/systems/{system}/tokens` | List tokens. Options: `filter[type]`, `filter[group]`, `search`, `sort`, `page` | viewer |
+| POST | `/systems/{system}/tokens` | Create a token | editor |
+| POST | `/systems/{system}/tokens/import` | Create many tokens, all or nothing | editor |
+| GET | `/systems/{system}/tokens/{token}` | Show a token | viewer |
+| PATCH | `/systems/{system}/tokens/{token}` | Update a token | editor |
+| DELETE | `/systems/{system}/tokens/{token}` | Delete a token | editor |
+| POST | `/contrast/check` | Compare two colors | anyone |
+| POST | `/systems/{system}/contrast-pairs` | Save a color pair (at least 3:1) | editor |
+| GET | `/systems/{system}/audit` | Report on all pairs | viewer |
+| POST | `/systems/{system}/figma/sync` | Import color styles from Figma | editor |
+| GET | `/systems/{system}/versions` | List versions | viewer* |
+| POST | `/systems/{system}/versions` | Publish a version | owner |
+| GET | `/systems/{system}/versions/{number}` | Show a version | viewer* |
+| GET | `/systems/{system}/versions/{number}/diff?from={number}` | Compare two versions | viewer* |
+| GET | `/systems/{system}/export?format=css&version={number}` | Download as `css` or `json` | viewer* |
+
+An editor can do everything a viewer can, and an owner can do everything.
+
+\* If the system is public, anyone can do this without logging in.
+
+Limits: 60 requests per minute when logged in, 20 for guests.
+
+Every error looks the same:
+
+```json
+{ "message": "The name field is required.", "errors": { "name": ["The name field is required."] } }
+```
+
+## Architecture
+
+Every request follows the same path:
+
+```
+Route → Policy → Form Request → Controller → Model → API Resource
+```
+
+| Part | Job | Folder |
+|---|---|---|
+| Route | Connects a URL to a controller | `routes/api.php` |
+| Policy | Is this user allowed? If not: 403 | `app/Policies` |
+| Form Request | Is the input valid? If not: 422 | `app/Http/Requests` |
+| Controller | Does the work, in a few lines | `app/Http/Controllers/Api` |
+| Service | Bigger logic, used by controllers | `app/Services` |
+| Model | Talks to the database | `app/Models` |
+| API Resource | Chooses what the JSON shows | `app/Http/Resources` |
+| Enum | Fixed lists, like the three roles | `app/Enums` |
+
+The services:
+
+- **ContrastCalculator** measures how readable two colors are together, with the WCAG formula.
+- **FigmaService** reads the color styles of a Figma file and saves them as tokens.
+- **VersionPublisher** copies all tokens into a new version. Versions never change after that.
+- **TokenExporter** turns a version into CSS or JSON and caches the result.
+
+When a color changes, **TokenObserver** automatically recalculates its contrast pairs.

@@ -7,6 +7,7 @@ use App\Enums\TokenType;
 use App\Observers\TokenObserver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[ObservedBy(TokenObserver::class)] // recalculates contrast when a color changes
 class Token extends Model
 {
+    use HasFactory;
+
     protected $attributes = ['source' => 'manual'];
 
     protected function casts(): array

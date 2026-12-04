@@ -19,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // This API has no login page, so never redirect guests: they get a 401 instead.
         $middleware->redirectGuestsTo(fn () => null);
+
+        // Use the rate limits from AppServiceProvider on every API route.
+        $middleware->throttleApi();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Errors on API URLs are always JSON, never an HTML page.
