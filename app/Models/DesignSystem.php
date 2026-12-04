@@ -42,6 +42,11 @@ class DesignSystem extends Model
         return $this->hasMany(Token::class);
     }
 
+    public function contrastPairs(): HasMany
+    {
+        return $this->hasMany(ContrastPair::class);
+    }
+
     // The user's role in this system, or null if they are not a member.
     public function roleOf(User $user): ?Role
     {

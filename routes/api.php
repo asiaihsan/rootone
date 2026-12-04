@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ContrastController;
 use App\Http\Controllers\Api\DesignSystemController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\TokenController;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 // Public: no token needed
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/contrast/check', [ContrastController::class, 'check']);
 
 // Protected: a valid Sanctum token is required
 Route::middleware('auth:sanctum')->group(function () {
@@ -38,4 +40,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/systems/{system}/tokens/{token}', [TokenController::class, 'update'])->can('editContent', 'system');
         Route::delete('/systems/{system}/tokens/{token}', [TokenController::class, 'destroy'])->can('editContent', 'system');
     });
+
+    Route::post('/systems/{system}/contrast-pairs', [ContrastController::class, 'store'])->can('editContent', 'system');
+    Route::get('/systems/{system}/audit', [ContrastController::class, 'audit'])->can('view', 'system');
 });

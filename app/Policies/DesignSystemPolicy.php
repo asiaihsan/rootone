@@ -14,7 +14,7 @@ class DesignSystemPolicy
         return $system->roleOf($user) !== null;
     }
 
-    // Create, change and delete tokens.
+    // Create, change and delete tokens, and create contrast pairs.
     public function editContent(User $user, DesignSystem $system): bool
     {
         return in_array($system->roleOf($user), [Role::Owner, Role::Editor], true);
