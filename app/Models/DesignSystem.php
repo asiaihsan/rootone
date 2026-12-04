@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Role;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
 #[Hidden(['figma_token'])]
 class DesignSystem extends Model
 {
+    use HasFactory;
+
     // New systems are private unless the user says otherwise.
     protected $attributes = ['is_public' => false];
 
@@ -45,6 +48,11 @@ class DesignSystem extends Model
     public function contrastPairs(): HasMany
     {
         return $this->hasMany(ContrastPair::class);
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(Version::class);
     }
 
     // The user's role in this system, or null if they are not a member.

@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContrastController;
 use App\Http\Controllers\Api\DesignSystemController;
+use App\Http\Controllers\Api\FigmaController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\TokenController;
+use App\Http\Controllers\Api\VersionController;
 use Illuminate\Support\Facades\Route;
 
 // Every URL in this file starts with /api/v1 (set in bootstrap/app.php).
@@ -13,6 +15,15 @@ use Illuminate\Support\Facades\Route;
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/contrast/check', [ContrastController::class, 'check']);
+
+// Published versions: no token needed if the system is public (see DesignSystemPolicy::viewVersions)
+// {version:number} finds the version by its number, inside this system only.
+Route::middleware('can:viewVersions,system')->scopeBindings()->group(function () {
+    Route::get('/systems/{system}/versions', [VersionController::class, 'index']);
+    Route::get('/systems/{system}/versions/{version:number}', [VersionController::class, 'show']);
+    Route::get('/systems/{system}/versions/{version:number}/diff', [VersionController::class, 'diff']);
+    Route::get('/systems/{system}/export', [VersionController::class, 'export']);
+});
 
 // Protected: a valid Sanctum token is required
 Route::middleware('auth:sanctum')->group(function () {
@@ -43,4 +54,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/systems/{system}/contrast-pairs', [ContrastController::class, 'store'])->can('editContent', 'system');
     Route::get('/systems/{system}/audit', [ContrastController::class, 'audit'])->can('view', 'system');
+
+    Route::post('/systems/{system}/figma/sync', [FigmaController::class, 'sync'])->can('editContent', 'system');
+    Route::post('/systems/{system}/versions', [VersionController::class, 'store'])->can('publish', 'system');
 });
