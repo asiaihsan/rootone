@@ -3,6 +3,9 @@ FROM php:8.3-cli-alpine
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+# Allow PHP more memory (default is 128M), because a big Figma file can be 15+ MB of JSON.
+RUN echo "memory_limit=512M" > /usr/local/etc/php/conf.d/memory.ini
+
 WORKDIR /app
 COPY . .
 RUN composer install --no-dev --optimize-autoloader --no-interaction

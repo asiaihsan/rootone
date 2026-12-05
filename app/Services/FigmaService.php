@@ -55,8 +55,7 @@ class FigmaService
     private function fetchColors(DesignSystem $system): array
     {
         // Step 1: the file lists its styles, but without the actual colors.
-        $file = $this->get($system, "files/{$system->figma_file_key}");
-        $styles = array_filter($file['styles'] ?? [], fn ($style) => $style['styleType'] === 'FILL');
+        $styles = $this->colorStyles($system);
 
         $colors = [];
 
@@ -83,6 +82,18 @@ class FigmaService
         }
 
         return $colors;
+    }
+
+    // The ids and names of all color styles, like ["1:23" => ["name" => "Brand/Primary 500", ...]].
+    private function colorStyles(DesignSystem $system): array
+    {
+        // We must download the whole file: Figma only lists the styles used by the parts
+        // of the file it sends back, so a smaller request (?depth=1) can miss styles.
+        $file = $this->get($system, "files/{$system->figma_file_key}");
+
+        // Only the small list of styles leaves this method. The big file is freed
+        // from memory here, before the next requests to Figma.
+        return array_filter($file['styles'] ?? [], fn ($style) => $style['styleType'] === 'FILL');
     }
 
     // Sends one request to Figma and turns every problem into a clear error.
