@@ -4,8 +4,10 @@ namespace App\Http\Requests\Token;
 
 use App\Enums\TokenType;
 use App\Rules\ValidTokenValue;
+use App\Services\AliasResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class ImportTokensRequest extends FormRequest
 {
@@ -25,6 +27,29 @@ class ImportTokensRequest extends FormRequest
             'tokens.*.group' => ['nullable', 'string', 'max:100'],
             'tokens.*.description' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    // Runs after the rules above. An alias may refer to a token that already exists,
+    // or to one that comes earlier in the same list (they are saved in order).
+    public function after(AliasResolver $aliases): array
+    {
+        return [function (Validator $validator) use ($aliases) {
+            if ($validator->errors()->isNotEmpty()) {
+                return; // the other mistakes are shown first
+            }
+
+            $earlier = []; // ["primary-500" => "color", ...]
+
+            foreach ($this->input('tokens') as $i => $token) {
+                $error = $aliases->error($this->route('system'), $token['value'], $token['type'], earlier: $earlier);
+
+                if ($error) {
+                    $validator->errors()->add("tokens.$i.value", $error);
+                }
+
+                $earlier[$token['name']] = $token['type'];
+            }
+        }];
     }
 
     public function messages(): array

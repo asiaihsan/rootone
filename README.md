@@ -111,6 +111,28 @@ Every error looks the same:
 { "message": "The name field is required.", "errors": { "name": ["The name field is required."] } }
 ```
 
+## Token aliases
+
+A token can refer to another token instead of having its own value. Write the other token's name in curly braces:
+
+```json
+{ "name": "button-bg", "type": "color", "value": "{primary-500}" }
+```
+
+The API shows both the alias and the value it leads to:
+
+```json
+{ "name": "button-bg", "value": "#1E3A5F", "alias_of": "primary-500" }
+```
+
+- When `primary-500` changes, `button-bg` changes with it. An alias may refer to another alias.
+- The token must be in the same system and have the same type. Otherwise: 422.
+- Loops like `a → b → a` are refused with 422.
+- A token that others refer to can't be deleted (422). Change or delete the aliases first.
+- Sending a normal value, like `#FF0000`, turns an alias back into a normal token.
+- In a bulk import, an alias may refer to a token earlier in the same list.
+- Exports: CSS keeps the link (`--button-bg: var(--primary-500);`), JSON gives the final value (`"button-bg": "#1E3A5F"`).
+
 ## Figma sync
 
 Set `figma_file_key` and `figma_token` on a system (`PATCH /systems/{system}`), then call `POST /systems/{system}/figma/sync`.
@@ -161,6 +183,7 @@ The services:
 
 - **ContrastCalculator** measures how readable two colors are together, with the WCAG formula.
 - **FigmaService** reads the color and text styles of a Figma file and saves them as tokens.
+- **AliasResolver** checks aliases like `{primary-500}` and finds the value they lead to.
 - **VersionPublisher** copies all tokens into a new version. Versions never change after that.
 - **TokenExporter** turns a version into CSS or JSON and caches the result.
 

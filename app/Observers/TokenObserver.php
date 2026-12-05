@@ -30,5 +30,11 @@ class TokenObserver
                 $pair->delete(); // no longer a color, so there is nothing to compare
             }
         }
+
+        // Tokens that refer to this one get the new value too. Saving them runs this
+        // method again for them, so a chain like a -> b -> c is updated all the way.
+        foreach ($token->aliases as $alias) {
+            $alias->update(['type' => $token->type, 'value' => $token->value]);
+        }
     }
 }

@@ -10,10 +10,12 @@ use App\Http\Requests\Token\UpdateTokenRequest;
 use App\Http\Resources\TokenResource;
 use App\Models\DesignSystem;
 use App\Models\Token;
+use App\Services\AliasResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TokenController extends Controller
 {
@@ -27,6 +29,7 @@ class TokenController extends Controller
 
         // when() only adds the condition if the value was sent.
         $tokens = $system->tokens()
+            ->with('aliasOf') // for "alias_of" in the answer, in one query instead of one per token
             ->when($type, fn ($query) => $query->where('type', $type))
             ->when($group, fn ($query) => $query->where('group', $group))
             ->when($search, fn ($query) => $query->whereAny(['name', 'description'], 'like', "%$search%"))
@@ -39,18 +42,19 @@ class TokenController extends Controller
         return TokenResource::collection($tokens);
     }
 
-    public function store(StoreTokenRequest $request, DesignSystem $system): JsonResponse
+    public function store(StoreTokenRequest $request, DesignSystem $system, AliasResolver $aliases): JsonResponse
     {
-        $token = $system->tokens()->create($request->validated());
+        $token = $system->tokens()->create($aliases->resolve($system, $request->validated()));
 
         return (new TokenResource($token))->response()->setStatusCode(201);
     }
 
     // All or nothing: if one token fails to save, none are saved.
-    public function import(ImportTokensRequest $request, DesignSystem $system): JsonResponse
+    public function import(ImportTokensRequest $request, DesignSystem $system, AliasResolver $aliases): JsonResponse
     {
-        $tokens = DB::transaction(
-            fn () => $system->tokens()->createMany($request->validated('tokens'))
+        // One by one and in order, so an alias can refer to a token earlier in the list.
+        $tokens = DB::transaction(fn () => collect($request->validated('tokens'))
+            ->map(fn ($data) => $system->tokens()->create($aliases->resolve($system, $data)))
         );
 
         return TokenResource::collection($tokens)->response()->setStatusCode(201);
@@ -61,15 +65,22 @@ class TokenController extends Controller
         return new TokenResource($token);
     }
 
-    public function update(UpdateTokenRequest $request, DesignSystem $system, Token $token): TokenResource
+    public function update(UpdateTokenRequest $request, DesignSystem $system, Token $token, AliasResolver $aliases): TokenResource
     {
-        $token->update($request->validated());
+        $token->update($aliases->resolve($system, $request->validated()));
 
-        return new TokenResource($token);
+        return new TokenResource($token->load('aliasOf')); // load again: the alias may have changed
     }
 
     public function destroy(DesignSystem $system, Token $token): Response
     {
+        // Deleting it would leave the aliases pointing at nothing.
+        if ($names = $token->aliases()->pluck('name')->implode(', ')) {
+            throw ValidationException::withMessages([
+                'token' => "These tokens refer to {$token->name}: $names. Change or delete them first.",
+            ]);
+        }
+
         $token->delete();
 
         return response()->noContent();

@@ -13,7 +13,8 @@ class TokenResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'type' => $this->type,
-            'value' => $this->value,
+            'value' => $this->value, // for an alias: the value of the token it refers to
+            'alias_of' => $this->aliasOf?->name, // like "primary-500", or null
             'group' => $this->group,
             'description' => $this->description,
             'source' => $this->source,

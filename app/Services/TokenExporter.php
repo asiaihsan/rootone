@@ -43,7 +43,12 @@ class TokenExporter
 
     private function toCss(array $tokens): string
     {
-        $lines = array_map(fn ($token) => "  --{$token['name']}: {$token['value']};\n", $tokens);
+        $lines = array_map(function ($token) {
+            // An alias points to the other CSS variable, so changing one changes both in the browser.
+            $value = isset($token['alias_of']) ? "var(--{$token['alias_of']})" : $token['value'];
+
+            return "  --{$token['name']}: $value;\n";
+        }, $tokens);
 
         return ":root {\n".implode('', $lines)."}\n";
     }
