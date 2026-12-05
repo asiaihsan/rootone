@@ -97,7 +97,7 @@ All URLs start with `/api/v1`. `{system}` is the slug of a design system, for ex
 | POST | `/systems/{system}/versions` | Publish a version | owner |
 | GET | `/systems/{system}/versions/{number}` | Show a version | viewer* |
 | GET | `/systems/{system}/versions/{number}/diff?from={number}` | Compare two versions | viewer* |
-| GET | `/systems/{system}/export?format=css&version={number}` | Download as `css` or `json` | viewer* |
+| GET | `/systems/{system}/export?format=css&version={number}` | Download as `css`, `json`, `tailwind`, `ios` or `android` | viewer* |
 
 An editor can do everything a viewer can, and an owner can do everything.
 
@@ -110,6 +110,83 @@ Every error looks the same:
 ```json
 { "message": "The name field is required.", "errors": { "name": ["The name field is required."] } }
 ```
+
+## Export formats
+
+Choose the format with `?format=`; the default is `css`. Add `&version=2` for an older version.
+
+| Format | File | Contains | Use it like |
+|---|---|---|---|
+| `css` | `tokens.css` | All tokens as CSS variables, with dark mode blocks | `color: var(--primary-500)` |
+| `json` | `tokens.json` | All tokens; fonts split into parts, `{light, dark}` for dark values | Any app or script |
+| `tailwind` | `tailwind.config.js` | `theme.extend` with colors, spacing, borderRadius, fontSize, fontFamily | `bg-primary-500`, `p-spacing-md` |
+| `ios` | `RootoneColors.swift` | A `UIColor` extension with the colors; colors with a dark value switch by themselves | `view.backgroundColor = .primary500` |
+| `android` | `res/values/rootone.xml` | `<color>` (from colors.xml) and `<dimen>` (from dimens.xml) in one file | `@color/primary_500`, `@dimen/spacing_md` |
+
+Notes:
+
+- Aliases always become their final value, except in CSS, where they stay `var(--other-token)`.
+- Tailwind and Android use the light values. For dark mode on the web, use the CSS export.
+- Android: Android reads every file in `res/values/`, so one file works the same as separate colors.xml and dimens.xml. `px` becomes `dp` (`sp` for text sizes) and `1rem` becomes `16dp`. Font names are skipped, because Android loads fonts differently.
+- iOS exports colors only.
+
+## Token aliases
+
+A token can refer to another token instead of having its own value. Write the other token's name in curly braces:
+
+```json
+{ "name": "button-bg", "type": "color", "value": "{primary-500}" }
+```
+
+The API shows both the alias and the value it leads to:
+
+```json
+{ "name": "button-bg", "value": "#1E3A5F", "alias_of": "primary-500" }
+```
+
+- When `primary-500` changes, `button-bg` changes with it. An alias may refer to another alias.
+- The token must be in the same system and have the same type. Otherwise: 422.
+- Loops like `a → b → a` are refused with 422.
+- A token that others refer to can't be deleted (422). Change or delete the aliases first.
+- Sending a normal value, like `#FF0000`, turns an alias back into a normal token.
+- In a bulk import, an alias may refer to a token earlier in the same list.
+- Exports: CSS keeps the link (`--button-bg: var(--primary-500);`), JSON gives the final value (`"button-bg": "#1E3A5F"`).
+
+## Dark mode
+
+Any token can have a `dark_value`. It is checked the same way as `value`, so a color needs a hex code. Leave it empty if the token looks the same in dark mode.
+
+```json
+{ "name": "surface", "type": "color", "value": "#FFFFFF", "dark_value": "#111827" }
+```
+
+- An alias can't have its own dark value: it takes the one of the token it refers to, and follows its changes.
+- Contrast pairs are checked in both modes. Creating a pair fails if either mode is below 3:1. The answer shows `ratio`/`level` and `dark_ratio`/`dark_level`; in the audit a pair counts by its worse result.
+
+The CSS export adds two blocks with only the tokens that change:
+
+```css
+:root {
+  --surface: #FFFFFF;
+  --card-bg: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #111827;
+  }
+}
+
+[data-theme="dark"] {
+  --surface: #111827;
+}
+```
+
+- By default the page follows the device setting.
+- `<html data-theme="dark">` forces dark mode, and `<html data-theme="light">` forces light mode.
+- Put `data-theme` on `<html>`, so aliases like `--card-bg` switch too.
+
+The JSON export gives both values: `"surface": { "light": "#FFFFFF", "dark": "#111827" }`. Tokens without a dark value stay a plain value.
 
 ## Figma sync
 
@@ -161,7 +238,8 @@ The services:
 
 - **ContrastCalculator** measures how readable two colors are together, with the WCAG formula.
 - **FigmaService** reads the color and text styles of a Figma file and saves them as tokens.
+- **AliasResolver** checks aliases like `{primary-500}` and finds the value they lead to.
 - **VersionPublisher** copies all tokens into a new version. Versions never change after that.
-- **TokenExporter** turns a version into CSS or JSON and caches the result.
+- **TokenExporter** turns a version into a file and caches the result. Each format has its own class in `app/Exporters`, and they all follow the same `Exporter` interface (`export()` and `contentType()`). To add a format, write one class and add it to `TokenExporter::FORMATS`.
 
 When a color changes, **TokenObserver** automatically recalculates its contrast pairs.

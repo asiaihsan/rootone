@@ -17,8 +17,13 @@ class VersionPublisher
         $version = DB::transaction(fn () => $system->versions()->create([
             'number' => $system->versions()->max('number') + 1,
             'notes' => $notes,
-            'snapshot' => $system->tokens()->orderBy('name')
-                ->get(['name', 'type', 'value', 'group', 'description'])
+            'snapshot' => $system->tokens()->with('aliasOf')->orderBy('name')->get()
+                ->map(fn ($token) => [
+                    ...$token->only(['name', 'type', 'value', 'group', 'description']),
+                    // Only tokens that use these get the key, so older versions still compare cleanly.
+                    ...($token->dark_value !== null ? ['dark_value' => $token->dark_value] : []),
+                    ...($token->aliasOf ? ['alias_of' => $token->aliasOf->name] : []),
+                ])
                 ->toArray(),
             'published_by' => $user->id,
         ]));

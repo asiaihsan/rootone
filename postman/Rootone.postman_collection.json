@@ -38,6 +38,10 @@
     {
       "key": "white_id",
       "value": ""
+    },
+    {
+      "key": "alias_id",
+      "value": ""
     }
   ],
   "item": [
@@ -455,6 +459,40 @@
           }
         },
         {
+          "name": "Create alias button-bg -> {primary-500} (saves the id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code < 300) pm.collectionVariables.set('alias_id', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"button-bg\",\n  \"type\": \"color\",\n  \"value\": \"{primary-500}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "List tokens (filter, search, sort)",
           "event": [
             {
@@ -527,6 +565,129 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"value\": \"#2563EB\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add a dark value to white",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{white_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dark_value\": \"#111827\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Bad dark value gives 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{white_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dark_value\": \"black\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Show alias (its value followed the update)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{alias_id}}"
+          }
+        },
+        {
+          "name": "Alias loop gives 422 (primary-500 -> button-bg -> primary-500)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{token_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"{button-bg}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -643,7 +804,7 @@
           }
         },
         {
-          "name": "Create contrast pair",
+          "name": "Create contrast pair (checked in light and dark mode)",
           "event": [
             {
               "listen": "test",
@@ -907,7 +1068,115 @@
           }
         },
         {
-          "name": "Export JSON of my system (fonts split into parts)",
+          "name": "Export Tailwind config (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/rootone-demo/export?format=tailwind",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Export iOS Swift colors (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/rootone-demo/export?format=ios",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Export Android resources (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/rootone-demo/export?format=android",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Unknown format gives 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/rootone-demo/export?format=pdf",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Export JSON of my system (fonts split, light and dark values)",
           "event": [
             {
               "listen": "test",
@@ -929,12 +1198,84 @@
             ],
             "url": "{{base_url}}/systems/{{system}}/export?format=json"
           }
+        },
+        {
+          "name": "Export CSS of my system (aliases use var(), dark mode blocks)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/export?format=css"
+          }
         }
       ]
     },
     {
       "name": "9. Clean up",
       "item": [
+        {
+          "name": "Delete a token that an alias uses gives 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{token_id}}"
+          }
+        },
+        {
+          "name": "Delete alias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{alias_id}}"
+          }
+        },
         {
           "name": "Delete token",
           "event": [

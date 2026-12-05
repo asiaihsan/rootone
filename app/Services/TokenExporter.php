@@ -2,14 +2,31 @@
 
 namespace App\Services;
 
+use App\Exporters\AndroidExporter;
+use App\Exporters\CssExporter;
+use App\Exporters\Exporter;
+use App\Exporters\IosExporter;
+use App\Exporters\JsonExporter;
+use App\Exporters\TailwindExporter;
 use App\Models\DesignSystem;
-use App\Support\FontShorthand;
 use Illuminate\Support\Facades\Cache;
 
-// Turns a published version into a CSS or JSON file, and remembers the result.
+// Turns a published version into a file, and remembers the result.
+// Each format has its own class in app/Exporters; this class picks the right one.
 class TokenExporter
 {
-    private const FORMATS = ['css', 'json'];
+    public const FORMATS = [
+        'css' => CssExporter::class,
+        'json' => JsonExporter::class,
+        'tailwind' => TailwindExporter::class,
+        'ios' => IosExporter::class,
+        'android' => AndroidExporter::class,
+    ];
+
+    public function formatter(string $format): Exporter
+    {
+        return app(self::FORMATS[$format]);
+    }
 
     // $number = null means the latest version.
     public function export(DesignSystem $system, string $format, ?int $number = null): string
@@ -23,14 +40,14 @@ class TokenExporter
 
             abort_if($version === null, 404, 'This version does not exist. Has anything been published yet?');
 
-            return $format === 'css' ? $this->toCss($version->snapshot) : $this->toJson($version->snapshot);
+            return $this->formatter($format)->export($version->snapshot);
         });
     }
 
     // Called after publishing, so nobody gets an old "latest" file.
     public function clearCache(DesignSystem $system, int $number): void
     {
-        foreach (self::FORMATS as $format) {
+        foreach (array_keys(self::FORMATS) as $format) {
             Cache::forget($this->key($system, $format, null));
             Cache::forget($this->key($system, $format, $number));
         }
@@ -39,26 +56,5 @@ class TokenExporter
     private function key(DesignSystem $system, string $format, ?int $number): string
     {
         return "export:{$system->id}:".($number ?? 'latest').":$format";
-    }
-
-    private function toCss(array $tokens): string
-    {
-        $lines = array_map(fn ($token) => "  --{$token['name']}: {$token['value']};\n", $tokens);
-
-        return ":root {\n".implode('', $lines)."}\n";
-    }
-
-    private function toJson(array $tokens): string
-    {
-        $values = [];
-
-        foreach ($tokens as $token) {
-            // A font shorthand is split into its parts, so apps can use them one by one.
-            // Everything else stays a plain value, like "primary-500": "#1E3A5F".
-            $font = $token['type'] === 'typography' ? FontShorthand::parse($token['value']) : null;
-            $values[$token['name']] = $font ?? $token['value'];
-        }
-
-        return json_encode((object) $values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
     }
 }

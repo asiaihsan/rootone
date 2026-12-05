@@ -36,6 +36,7 @@ class FigmaService
                 $token->fill([
                     'type' => $data['type'],
                     'value' => $data['value'],
+                    'alias_of_id' => null, // Figma has the real value, so the token stops being an alias
                     'source' => TokenSource::Figma,
                 ]);
 
