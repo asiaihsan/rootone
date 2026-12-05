@@ -5,16 +5,17 @@ namespace App\Services;
 use App\Enums\TokenSource;
 use App\Enums\TokenType;
 use App\Models\DesignSystem;
+use App\Support\FontShorthand;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-// Reads the color styles of a Figma file and saves them as tokens.
+// Reads the color and text styles of a Figma file and saves them as tokens.
 class FigmaService
 {
-    /** @return array{created: int, updated: int, unchanged: int} */
+    /** @return array{colors: array{created: int, updated: int, unchanged: int}, typography: array{created: int, updated: int, unchanged: int}} */
     public function sync(DesignSystem $system): array
     {
         if (! $system->figma_file_key || ! $system->figma_token) {
@@ -23,17 +24,18 @@ class FigmaService
             ]);
         }
 
-        $colors = $this->fetchColors($system);
-        $summary = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
+        $tokens = $this->fetchTokens($system);
+        $counts = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
+        $summary = ['colors' => $counts, 'typography' => $counts];
 
-        DB::transaction(function () use ($system, $colors, &$summary) {
-            foreach ($colors as $name => $color) {
+        DB::transaction(function () use ($system, $tokens, &$summary) {
+            foreach ($tokens as $name => $data) {
                 // Find the token by name, or start a new one (the group is only set on new ones).
-                $token = $system->tokens()->firstOrNew(['name' => $name], ['group' => $color['group']]);
+                $token = $system->tokens()->firstOrNew(['name' => $name], ['group' => $data['group']]);
 
                 $token->fill([
-                    'type' => TokenType::Color,
-                    'value' => $color['value'],
+                    'type' => $data['type'],
+                    'value' => $data['value'],
                     'source' => TokenSource::Figma,
                 ]);
 
@@ -44,48 +46,56 @@ class FigmaService
                 };
 
                 $token->save();
-                $summary[$result]++;
+                $summary[$data['type'] === TokenType::Color ? 'colors' : 'typography'][$result]++;
             }
         });
 
         return $summary;
     }
 
-    /** @return array<string, array{value: string, group: ?string}> */
-    private function fetchColors(DesignSystem $system): array
+    /** @return array<string, array{type: TokenType, value: string, group: ?string}> */
+    private function fetchTokens(DesignSystem $system): array
     {
-        // Step 1: the file lists its styles, but without the actual colors.
-        $styles = $this->colorStyles($system);
+        // Step 1: the file lists its styles, but without the actual colors and fonts.
+        $styles = $this->styles($system);
 
-        $colors = [];
+        $tokens = [];
 
-        // Step 2: fetch the node of each style to get its color, 100 at a time.
+        // Step 2: fetch only the node of each style to get its color or font, 100 at a time.
         foreach (array_chunk($styles, 100, preserve_keys: true) as $chunk) {
             $response = $this->get($system, "files/{$system->figma_file_key}/nodes", [
                 'ids' => implode(',', array_keys($chunk)),
             ]);
 
             foreach ($chunk as $id => $style) {
-                $fills = $response['nodes'][$id]['document']['fills'] ?? [];
-                $fill = collect($fills)->firstWhere('type', 'SOLID'); // gradients and images are skipped
+                $node = $response['nodes'][$id]['document'] ?? [];
+
+                [$type, $value] = $style['styleType'] === 'FILL'
+                    ? [TokenType::Color, $this->colorValue($node)]
+                    : [TokenType::Typography, $this->fontValue($node)];
 
                 // "Brand/Primary 500" becomes the token brand-primary-500 in the group "brand".
                 $name = Str::slug(str_replace('/', ' ', $style['name']));
 
-                if ($fill && $name !== '') {
-                    $colors[$name] = [
-                        'value' => $this->toHex($fill['color']),
-                        'group' => str_contains($style['name'], '/') ? Str::slug(Str::before($style['name'], '/')) : null,
-                    ];
+                // If a color and a text style have the same name, the first one wins,
+                // otherwise every sync would switch the token between the two.
+                if ($value === null || $name === '' || isset($tokens[$name])) {
+                    continue;
                 }
+
+                $tokens[$name] = [
+                    'type' => $type,
+                    'value' => $value,
+                    'group' => str_contains($style['name'], '/') ? Str::slug(Str::before($style['name'], '/')) : null,
+                ];
             }
         }
 
-        return $colors;
+        return $tokens;
     }
 
-    // The ids and names of all color styles, like ["1:23" => ["name" => "Brand/Primary 500", ...]].
-    private function colorStyles(DesignSystem $system): array
+    // The ids and names of all color and text styles, like ["1:23" => ["name" => "Brand/Primary 500", "styleType" => "FILL"]].
+    private function styles(DesignSystem $system): array
     {
         // We must download the whole file: Figma only lists the styles used by the parts
         // of the file it sends back, so a smaller request (?depth=1) can miss styles.
@@ -93,7 +103,27 @@ class FigmaService
 
         // Only the small list of styles leaves this method. The big file is freed
         // from memory here, before the next requests to Figma.
-        return array_filter($file['styles'] ?? [], fn ($style) => $style['styleType'] === 'FILL');
+        return array_filter($file['styles'] ?? [], fn ($style) => in_array($style['styleType'] ?? null, ['FILL', 'TEXT']));
+    }
+
+    // The first solid fill as hex. Gradients and images are skipped (null).
+    private function colorValue(array $node): ?string
+    {
+        $fill = collect($node['fills'] ?? [])->firstWhere('type', 'SOLID');
+
+        return $fill ? $this->toHex($fill['color']) : null;
+    }
+
+    // The font of a text style as CSS shorthand, like: 600 32px/40px "Inter"
+    private function fontValue(array $node): ?string
+    {
+        $style = $node['style'] ?? [];
+
+        if (! isset($style['fontFamily'], $style['fontWeight'], $style['fontSize'])) {
+            return null;
+        }
+
+        return FontShorthand::make($style['fontFamily'], $style['fontWeight'], $style['fontSize'], $style['lineHeightPx'] ?? null);
     }
 
     // Sends one request to Figma and turns every problem into a clear error.
@@ -104,7 +134,7 @@ class FigmaService
                 // Trust the same certificates as Windows does (PHP on Windows has none of its own).
                 ->withOptions(['curl' => [CURLOPT_SSL_OPTIONS => CURLSSLOPT_NATIVE_CA]])
                 ->connectTimeout(5)
-                ->timeout(30)
+                ->timeout(60) // a big file can take about 30 seconds to download
                 ->get("https://api.figma.com/v1/$path", $query);
         } catch (ConnectionException) {
             abort(502, 'Could not reach Figma. Please try again later.');

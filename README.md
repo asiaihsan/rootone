@@ -92,7 +92,7 @@ All URLs start with `/api/v1`. `{system}` is the slug of a design system, for ex
 | POST | `/contrast/check` | Compare two colors | anyone |
 | POST | `/systems/{system}/contrast-pairs` | Save a color pair (at least 3:1) | editor |
 | GET | `/systems/{system}/audit` | Report on all pairs | viewer |
-| POST | `/systems/{system}/figma/sync` | Import color styles from Figma | editor |
+| POST | `/systems/{system}/figma/sync` | Import color and text styles from Figma | editor |
 | GET | `/systems/{system}/versions` | List versions | viewer* |
 | POST | `/systems/{system}/versions` | Publish a version | owner |
 | GET | `/systems/{system}/versions/{number}` | Show a version | viewer* |
@@ -110,6 +110,33 @@ Every error looks the same:
 ```json
 { "message": "The name field is required.", "errors": { "name": ["The name field is required."] } }
 ```
+
+## Figma sync
+
+Set `figma_file_key` and `figma_token` on a system (`PATCH /systems/{system}`), then call `POST /systems/{system}/figma/sync`.
+
+- **Color styles** become `color` tokens, like `#1E3A5F`.
+- **Text styles** become `typography` tokens, written as a CSS font shorthand: weight, size/line height, family.
+- The name becomes kebab-case and the part before the first `/` becomes the group: `Heading/H1` → `heading-h1` in the group `heading`.
+- Running the sync again updates changed values and leaves the rest alone.
+
+```json
+{ "data": {
+    "colors":     { "created": 24, "updated": 0, "unchanged": 0 },
+    "typography": { "created": 8,  "updated": 0, "unchanged": 0 } } }
+```
+
+In the exports, the CSS file uses the shorthand directly and the JSON file splits it into parts:
+
+```css
+--heading-h1: 600 32px/40px "Inter";
+```
+
+```json
+"heading-h1": { "fontFamily": "Inter", "fontWeight": 600, "fontSize": "32px", "lineHeight": "40px" }
+```
+
+Older typography values like `Inter, sans-serif` still work and stay a plain string in JSON.
 
 ## Architecture
 
@@ -133,7 +160,7 @@ Route → Policy → Form Request → Controller → Model → API Resource
 The services:
 
 - **ContrastCalculator** measures how readable two colors are together, with the WCAG formula.
-- **FigmaService** reads the color styles of a Figma file and saves them as tokens.
+- **FigmaService** reads the color and text styles of a Figma file and saves them as tokens.
 - **VersionPublisher** copies all tokens into a new version. Versions never change after that.
 - **TokenExporter** turns a version into CSS or JSON and caches the result.
 

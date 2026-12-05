@@ -536,6 +536,39 @@
           }
         },
         {
+          "name": "Create typography token (font shorthand)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"heading-h1\",\n  \"type\": \"typography\",\n  \"value\": \"600 32px/40px \\\"Inter\\\"\",\n  \"group\": \"heading\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Bad color gives 422",
           "event": [
             {
@@ -672,7 +705,7 @@
       "name": "6. Figma",
       "item": [
         {
-          "name": "Sync (422 until you set figma_file_key and figma_token)",
+          "name": "Sync colors and text styles (422 until you set figma_file_key and figma_token)",
           "event": [
             {
               "listen": "test",
@@ -871,6 +904,30 @@
             "auth": {
               "type": "noauth"
             }
+          }
+        },
+        {
+          "name": "Export JSON of my system (fonts split into parts)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/export?format=json"
           }
         }
       ]

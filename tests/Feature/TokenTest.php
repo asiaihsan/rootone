@@ -46,6 +46,13 @@ class TokenTest extends TestCase
         ];
     }
 
+    public function test_typography_accepts_a_font_list_and_a_font_shorthand(): void
+    {
+        foreach (['Inter, sans-serif', '600 32px/40px "Inter"', '400 16px "Open Sans"'] as $i => $value) {
+            $this->postJson($this->url, ['name' => "font-$i", 'type' => 'typography', 'value' => $value])->assertCreated();
+        }
+    }
+
     public function test_names_are_unique_per_system(): void
     {
         Token::factory()->for($this->system)->create(['name' => 'white']);

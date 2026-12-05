@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DesignSystem;
+use App\Support\FontShorthand;
 use Illuminate\Support\Facades\Cache;
 
 // Turns a published version into a CSS or JSON file, and remembers the result.
@@ -49,7 +50,14 @@ class TokenExporter
 
     private function toJson(array $tokens): string
     {
-        $values = array_column($tokens, 'value', 'name'); // ["primary-500" => "#1E3A5F", ...]
+        $values = [];
+
+        foreach ($tokens as $token) {
+            // A font shorthand is split into its parts, so apps can use them one by one.
+            // Everything else stays a plain value, like "primary-500": "#1E3A5F".
+            $font = $token['type'] === 'typography' ? FontShorthand::parse($token['value']) : null;
+            $values[$token['name']] = $font ?? $token['value'];
+        }
 
         return json_encode((object) $values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
     }

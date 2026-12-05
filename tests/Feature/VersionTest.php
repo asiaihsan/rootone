@@ -85,6 +85,21 @@ class VersionTest extends TestCase
         $this->get("$this->url/export?format=json")->assertExactJson(['primary' => '#111111']);
     }
 
+    public function test_font_shorthand_is_split_in_json_but_not_in_css(): void
+    {
+        Token::factory()->for($this->system)->create(['name' => 'heading-h1', 'type' => 'typography', 'value' => '600 32px/40px "Inter"']);
+        Token::factory()->for($this->system)->create(['name' => 'font-body', 'type' => 'typography', 'value' => 'Inter, sans-serif']);
+        $this->publish();
+
+        $this->get("$this->url/export")->assertSee('--heading-h1: 600 32px/40px "Inter";', escape: false);
+
+        $this->get("$this->url/export?format=json")->assertExactJson([
+            'primary' => '#111111',
+            'font-body' => 'Inter, sans-serif', // an old value stays as it is
+            'heading-h1' => ['fontFamily' => 'Inter', 'fontWeight' => 600, 'fontSize' => '32px', 'lineHeight' => '40px'],
+        ]);
+    }
+
     public function test_export_is_fresh_after_publishing_and_old_versions_stay_the_same(): void
     {
         $this->publish();
