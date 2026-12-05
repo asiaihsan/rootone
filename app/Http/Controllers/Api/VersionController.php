@@ -55,6 +55,6 @@ class VersionController extends Controller
         $number = $request->validated('version');
 
         return response($exporter->export($system, $format, $number))
-            ->header('Content-Type', $format === 'css' ? 'text/css' : 'application/json');
+            ->header('Content-Type', $exporter->formatter($format)->contentType());
     }
 }

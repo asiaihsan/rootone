@@ -97,7 +97,7 @@ All URLs start with `/api/v1`. `{system}` is the slug of a design system, for ex
 | POST | `/systems/{system}/versions` | Publish a version | owner |
 | GET | `/systems/{system}/versions/{number}` | Show a version | viewer* |
 | GET | `/systems/{system}/versions/{number}/diff?from={number}` | Compare two versions | viewer* |
-| GET | `/systems/{system}/export?format=css&version={number}` | Download as `css` or `json` | viewer* |
+| GET | `/systems/{system}/export?format=css&version={number}` | Download as `css`, `json`, `tailwind`, `ios` or `android` | viewer* |
 
 An editor can do everything a viewer can, and an owner can do everything.
 
@@ -110,6 +110,25 @@ Every error looks the same:
 ```json
 { "message": "The name field is required.", "errors": { "name": ["The name field is required."] } }
 ```
+
+## Export formats
+
+Choose the format with `?format=`; the default is `css`. Add `&version=2` for an older version.
+
+| Format | File | Contains | Use it like |
+|---|---|---|---|
+| `css` | `tokens.css` | All tokens as CSS variables, with dark mode blocks | `color: var(--primary-500)` |
+| `json` | `tokens.json` | All tokens; fonts split into parts, `{light, dark}` for dark values | Any app or script |
+| `tailwind` | `tailwind.config.js` | `theme.extend` with colors, spacing, borderRadius, fontSize, fontFamily | `bg-primary-500`, `p-spacing-md` |
+| `ios` | `RootoneColors.swift` | A `UIColor` extension with the colors; colors with a dark value switch by themselves | `view.backgroundColor = .primary500` |
+| `android` | `res/values/rootone.xml` | `<color>` (from colors.xml) and `<dimen>` (from dimens.xml) in one file | `@color/primary_500`, `@dimen/spacing_md` |
+
+Notes:
+
+- Aliases always become their final value, except in CSS, where they stay `var(--other-token)`.
+- Tailwind and Android use the light values. For dark mode on the web, use the CSS export.
+- Android: Android reads every file in `res/values/`, so one file works the same as separate colors.xml and dimens.xml. `px` becomes `dp` (`sp` for text sizes) and `1rem` becomes `16dp`. Font names are skipped, because Android loads fonts differently.
+- iOS exports colors only.
 
 ## Token aliases
 
@@ -221,6 +240,6 @@ The services:
 - **FigmaService** reads the color and text styles of a Figma file and saves them as tokens.
 - **AliasResolver** checks aliases like `{primary-500}` and finds the value they lead to.
 - **VersionPublisher** copies all tokens into a new version. Versions never change after that.
-- **TokenExporter** turns a version into CSS or JSON and caches the result.
+- **TokenExporter** turns a version into a file and caches the result. Each format has its own class in `app/Exporters`, and they all follow the same `Exporter` interface (`export()` and `contentType()`). To add a format, write one class and add it to `TokenExporter::FORMATS`.
 
 When a color changes, **TokenObserver** automatically recalculates its contrast pairs.
