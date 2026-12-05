@@ -10,10 +10,14 @@ Built with Laravel 13, PHP 8.3, SQLite and Sanctum.
 
 ## Use it in your project
 
-One command downloads the latest published tokens as a CSS file:
+The `bin/rootone` script downloads the latest published tokens into your project. It is plain PHP (8.1 or newer) without Laravel, so you can copy this one file into any project.
 
 ```bash
-curl -f "http://127.0.0.1:8000/api/v1/systems/rootone-demo/export?format=css" --create-dirs -o src/tokens.css
+php bin/rootone pull --system=rootone-demo --format=css --out=src/tokens.css
+```
+
+```
+Saved src/tokens.css (rootone-demo, latest version, css, 512 bytes)
 ```
 
 ```css
@@ -23,7 +27,53 @@ curl -f "http://127.0.0.1:8000/api/v1/systems/rootone-demo/export?format=css" --
 }
 ```
 
-For a private system, add your token: `-H "Authorization: Bearer YOUR_TOKEN"`.
+### Save your settings once
+
+`init` writes the settings to `.rootone.json`, so after that a plain `pull` is enough:
+
+```bash
+php bin/rootone init --url=http://127.0.0.1:8000/api/v1 --system=rootone-demo --format=css --out=src/tokens.css
+php bin/rootone pull
+```
+
+```json
+{
+  "url": "http://127.0.0.1:8000/api/v1",
+  "system": "rootone-demo",
+  "format": "css",
+  "out": "src/tokens.css"
+}
+```
+
+- The script looks for `.rootone.json` in the current folder and in every folder above it. A relative `out` path counts from the file's folder.
+- Options on the command line win over the file. For example, `php bin/rootone pull --format=tailwind --out=tailwind.config.js`.
+- On macOS and Linux you can also run it as `bin/rootone pull`.
+
+| Option | Meaning |
+|---|---|
+| `--url` | The API, like `http://127.0.0.1:8000/api/v1` |
+| `--system` | The slug of the design system |
+| `--format` | `css` (default), `json`, `tailwind`, `ios` or `android` |
+| `--out` | Where to save the file; missing folders are created |
+| `--version` | A published version number; default is the latest |
+| `--token` | Only for private systems (see below) |
+| `--config` | Another config file instead of `.rootone.json` |
+
+**Private systems** need a login token. Use the `ROOTONE_TOKEN` environment variable, so the token is never saved in a file that might be committed:
+
+```bash
+ROOTONE_TOKEN=your-token php bin/rootone pull
+```
+
+You can also put `"token"` in `.rootone.json`. If you do, add the file to `.gitignore`.
+
+When something goes wrong, the script explains it and exits with code 1, so a build script stops. For example: the system is private, the version doesn't exist, or the API isn't running. Nothing is written in that case.
+
+Without the script, the same download with curl is:
+
+```bash
+curl -f "http://127.0.0.1:8000/api/v1/systems/rootone-demo/export?format=css" --create-dirs -o src/tokens.css
+```
 
 ## Setup
 

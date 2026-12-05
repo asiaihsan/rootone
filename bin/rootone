@@ -1,0 +1,239 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Rootone CLI: downloads design tokens from a Rootone API into your project.
+ * Plain PHP 8.1+, no Laravel or Composer needed: copy this one file into any project.
+ *
+ *   php bin/rootone init --url=http://127.0.0.1:8000/api/v1 --system=rootone-demo
+ *   php bin/rootone pull --system=rootone-demo --format=css --out=src/tokens.css
+ *
+ * Settings are read from .rootone.json (in this folder or a folder above it).
+ * Options on the command line win over the file.
+ */
+
+const CONFIG_FILE = '.rootone.json';
+const FORMATS = ['css', 'json', 'tailwind', 'ios', 'android'];
+
+exit(main(array_slice($argv, 1)));
+
+function main(array $arguments): int
+{
+    [$command, $options] = parseArguments($arguments);
+
+    try {
+        return match ($command) {
+            'pull' => pull($options),
+            'init' => init($options),
+            'help', '--help', '-h', null => help(),
+            default => throw new RuntimeException("Unknown command \"$command\". Run: php bin/rootone help"),
+        };
+    } catch (RuntimeException $exception) {
+        fwrite(STDERR, 'Error: '.$exception->getMessage()."\n");
+
+        return 1;
+    }
+}
+
+// Downloads one export and saves it as a file.
+function pull(array $options): int
+{
+    [$config, $configPath] = readConfig($options['config'] ?? null);
+    $settings = [...$config, ...$options]; // the command line wins
+
+    $url = rtrim($settings['url'] ?? '', '/') ?: throw new RuntimeException('No API URL. Run "php bin/rootone init" or add "url" to '.CONFIG_FILE.'.');
+    $system = $settings['system'] ?? throw new RuntimeException('Which system? Add --system=your-system or "system" to '.CONFIG_FILE.'.');
+    $format = $settings['format'] ?? 'css';
+    $out = $settings['out'] ?? throw new RuntimeException('Where should the file go? Add --out=path/to/file or "out" to '.CONFIG_FILE.'.');
+    $token = getenv('ROOTONE_TOKEN') ?: ($settings['token'] ?? null); // ROOTONE_TOKEN keeps the token out of the file
+
+    if (! in_array($format, FORMATS, true)) {
+        throw new RuntimeException("Unknown format \"$format\". Choose one of: ".implode(', ', FORMATS).'.');
+    }
+
+    if (isset($settings['version']) && ! ctype_digit((string) $settings['version'])) {
+        throw new RuntimeException('--version must be a number, like --version=3.');
+    }
+
+    $shownPath = $out; // the path as you wrote it, for the message at the end
+
+    // A relative "out" in the config file is relative to that file, not to the current folder.
+    if (! isset($options['out']) && $configPath && ! isAbsolutePath($out)) {
+        $out = dirname($configPath).DIRECTORY_SEPARATOR.$out;
+    }
+
+    $query = http_build_query(['format' => $format, 'version' => $settings['version'] ?? null]);
+    $body = request("$url/systems/".rawurlencode($system)."/export?$query", $token);
+
+    if (! is_dir(dirname($out)) && ! mkdir(dirname($out), 0777, true)) {
+        throw new RuntimeException('Could not create the folder '.dirname($out).'.');
+    }
+
+    if (file_put_contents($out, $body) === false) {
+        throw new RuntimeException("Could not write $out.");
+    }
+
+    $version = isset($settings['version']) ? "version {$settings['version']}" : 'latest version';
+    echo "Saved $shownPath ($system, $version, $format, ".strlen($body)." bytes)\n";
+
+    return 0;
+}
+
+// Creates .rootone.json in the current folder.
+function init(array $options): int
+{
+    if (file_exists(CONFIG_FILE) && ! isset($options['force'])) {
+        throw new RuntimeException(CONFIG_FILE.' already exists. Add --force to replace it.');
+    }
+
+    $config = array_filter([
+        'url' => $options['url'] ?? 'http://127.0.0.1:8000/api/v1',
+        'system' => $options['system'] ?? null,
+        'format' => $options['format'] ?? 'css',
+        'out' => $options['out'] ?? 'src/tokens.css',
+        'token' => $options['token'] ?? null,
+    ]);
+
+    file_put_contents(CONFIG_FILE, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    echo 'Created '.CONFIG_FILE.". Now run: php bin/rootone pull\n";
+
+    if (isset($config['token'])) {
+        echo 'It contains your token: add '.CONFIG_FILE." to .gitignore, or use the ROOTONE_TOKEN environment variable instead.\n";
+    }
+
+    return 0;
+}
+
+function help(): int
+{
+    echo <<<'TEXT'
+        Rootone CLI: download design tokens into your project.
+
+        Commands:
+          init   Create .rootone.json with your settings
+          pull   Download the tokens and save them as a file
+
+        Options (on the command line or in .rootone.json):
+          --url=URL          The API, like http://127.0.0.1:8000/api/v1
+          --system=SLUG      The design system, like rootone-demo
+          --format=FORMAT    css, json, tailwind, ios or android (default: css)
+          --out=PATH         Where to save the file, like src/tokens.css
+          --version=NUMBER   A published version (default: the latest)
+          --token=TOKEN      Only for private systems. Better: the ROOTONE_TOKEN environment variable
+          --config=PATH      Use another config file
+
+        Example:
+          php bin/rootone pull --system=rootone-demo --format=css --out=src/tokens.css
+
+        TEXT;
+
+    return 0;
+}
+
+// "pull --system=demo --out file.css" -> ['pull', ['system' => 'demo', 'out' => 'file.css']]
+function parseArguments(array $arguments): array
+{
+    $command = null;
+    $options = [];
+
+    for ($i = 0; $i < count($arguments); $i++) {
+        $argument = $arguments[$i];
+
+        if (! str_starts_with($argument, '--')) {
+            $command ??= $argument;
+
+            continue;
+        }
+
+        $argument = substr($argument, 2);
+
+        if (str_contains($argument, '=')) {
+            [$name, $value] = explode('=', $argument, 2);
+        } elseif (isset($arguments[$i + 1]) && ! str_starts_with($arguments[$i + 1], '--')) {
+            [$name, $value] = [$argument, $arguments[++$i]];
+        } else {
+            [$name, $value] = [$argument, true]; // a flag like --force
+        }
+
+        $options[$name] = $value;
+    }
+
+    return [$command, $options];
+}
+
+// Looks for .rootone.json in this folder, then in each folder above it.
+function readConfig(?string $path): array
+{
+    if ($path === null) {
+        for ($folder = getcwd(); ; $folder = dirname($folder)) {
+            if (is_file($folder.DIRECTORY_SEPARATOR.CONFIG_FILE)) {
+                $path = $folder.DIRECTORY_SEPARATOR.CONFIG_FILE;
+                break;
+            }
+
+            if (dirname($folder) === $folder) {
+                return [[], null]; // reached the top: no config file, that is fine
+            }
+        }
+    }
+
+    if (! is_file($path)) {
+        throw new RuntimeException("Config file $path not found.");
+    }
+
+    $config = json_decode(file_get_contents($path), true);
+
+    if (! is_array($config)) {
+        throw new RuntimeException("$path is not valid JSON.");
+    }
+
+    return [$config, realpath($path)];
+}
+
+// A GET request with PHP's own functions (no curl extension needed). Returns the body.
+function request(string $url, ?string $token): string
+{
+    $headers = ['Accept: */*', 'User-Agent: rootone-cli'];
+
+    if ($token) {
+        $headers[] = "Authorization: Bearer $token";
+    }
+
+    $context = stream_context_create(['http' => [
+        'header' => implode("\r\n", $headers),
+        'timeout' => 30,
+        'ignore_errors' => true, // also give us the body of 404 and 422 answers
+    ]]);
+
+    $body = @file_get_contents($url, false, $context);
+
+    if ($body === false) {
+        throw new RuntimeException("Could not reach $url. Is the API running?");
+    }
+
+    // The first header line is like "HTTP/1.1 404 Not Found".
+    $responseHeaders = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : $http_response_header;
+    $status = (int) (explode(' ', $responseHeaders[0] ?? '')[1] ?? 0);
+
+    if ($status >= 200 && $status < 300) {
+        return $body;
+    }
+
+    // The API always answers errors as {"message": ..., "errors": {...}}.
+    $error = json_decode($body, true);
+    $message = $error['message'] ?? "The API answered with status $status.";
+    $details = array_merge(...array_values($error['errors'] ?? []));
+    $hint = match ($status) {
+        401 => ' This system is private: set ROOTONE_TOKEN or "token" in '.CONFIG_FILE.'.',
+        403 => ' Your token has no access to this system.',
+        404 => ' Check the system name, and that a version has been published.',
+        default => '',
+    };
+
+    throw new RuntimeException("$message".($details && $details !== [$message] ? ' '.implode(' ', $details) : '')." (status $status)$hint");
+}
+
+function isAbsolutePath(string $path): bool
+{
+    return str_starts_with($path, '/') || str_starts_with($path, '\\') || preg_match('/^[a-zA-Z]:[\\\\\/]/', $path) === 1;
+}
