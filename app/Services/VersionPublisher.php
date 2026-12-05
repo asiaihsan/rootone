@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 // Copies all current tokens into a new version.
 class VersionPublisher
 {
-    public function __construct(private TokenExporter $exporter) {}
+    public function __construct(private TokenExporter $exporter, private WebhookNotifier $webhooks) {}
 
     public function publish(DesignSystem $system, User $user, ?string $notes = null): Version
     {
@@ -29,6 +29,7 @@ class VersionPublisher
         ]));
 
         $this->exporter->clearCache($system, $version->number);
+        $this->webhooks->versionPublished($version);
 
         return $version;
     }

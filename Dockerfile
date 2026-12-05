@@ -15,6 +15,7 @@ ENV APP_NAME=Rootone \
     DB_CONNECTION=sqlite \
     DB_DATABASE=/data/database.sqlite \
     CACHE_STORE=file \
+    QUEUE_CONNECTION=database \
     LOG_CHANNEL=stderr
 
 # Run as a normal user instead of root

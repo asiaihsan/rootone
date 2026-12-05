@@ -47,6 +47,8 @@ php artisan migrate --seed
 php artisan serve
 ```
 
+Webhooks are sent in the background. To send them, run `php artisan queue:work` in a second terminal. Docker does this for you.
+
 To reset everything to the demo data, run `php artisan migrate:fresh --seed`. This deletes all other data.
 
 ### Demo users
@@ -95,6 +97,12 @@ All URLs start with `/api/v1`. `{system}` is the slug of a design system, for ex
 | POST | `/systems/{system}/figma/sync` | Import color and text styles from Figma | editor |
 | GET | `/systems/{system}/versions` | List versions | viewer* |
 | POST | `/systems/{system}/versions` | Publish a version | owner |
+| GET | `/systems/{system}/webhooks` | List webhooks | owner |
+| POST | `/systems/{system}/webhooks` | Add a webhook | owner |
+| GET | `/systems/{system}/webhooks/{webhook}` | Show a webhook | owner |
+| PATCH | `/systems/{system}/webhooks/{webhook}` | Change the URL or secret | owner |
+| DELETE | `/systems/{system}/webhooks/{webhook}` | Delete a webhook | owner |
+| GET | `/systems/{system}/webhooks/{webhook}/deliveries` | The delivery log | owner |
 | GET | `/systems/{system}/versions/{number}` | Show a version | viewer* |
 | GET | `/systems/{system}/versions/{number}/diff?from={number}` | Compare two versions | viewer* |
 | GET | `/systems/{system}/export?format=css&version={number}` | Download as `css`, `json`, `tailwind`, `ios` or `android` | viewer* |
@@ -215,6 +223,47 @@ In the exports, the CSS file uses the shorthand directly and the JSON file split
 
 Older typography values like `Inter, sans-serif` still work and stay a plain string in JSON.
 
+## Webhooks
+
+A webhook is a URL that Rootone calls when a new version is published, for example to start a build of your app. Owners add them per system:
+
+```json
+POST /systems/rootone-demo/webhooks
+{ "url": "https://example.com/hooks/rootone", "secret": "optional, at least 16 characters" }
+```
+
+If you send no secret, Rootone makes one. The secret is shown only in this answer, and again only when you change it. It is stored encrypted.
+
+When a version is published, every webhook gets a `POST` with this JSON body:
+
+```json
+{
+  "event": "version.published",
+  "system": { "slug": "rootone-demo", "name": "Rootone Demo" },
+  "version": { "number": 3, "notes": "New brand color", "published_by": "Demo Owner", "published_at": "2026-12-06T10:00:00+00:00" },
+  "changes": { "added": 2, "removed": 1, "changed": 1 }
+}
+```
+
+`changes` compares with the version before.
+
+**Checking the signature.** Every request has the header `X-Rootone-Signature: sha256=...`. That is an HMAC-SHA256 of the raw body, made with the secret. The receiver makes the same HMAC and compares, to be sure the request came from Rootone and was not changed:
+
+```php
+$expected = 'sha256='.hash_hmac('sha256', file_get_contents('php://input'), $secret);
+$valid = hash_equals($expected, $_SERVER['HTTP_X_ROOTONE_SIGNATURE']);
+```
+
+The headers `X-Rootone-Event` and `X-Rootone-Delivery` (the delivery id) are sent too.
+
+**Sending and retries:**
+
+- The sending happens in a queued job (`SendWebhook`, database queue), so publishing never waits for other servers.
+- An answer other than 2xx, or no answer within 10 seconds, counts as a failure. The job then tries again after 10 seconds and after 60 seconds, so 3 tries in total.
+- Every try is written to the delivery log (`GET .../deliveries`): `status` (`pending`, `retrying`, `success` or `failed`), `attempts`, `response_status`, `error`, and the `payload` that was sent. The server log shows it too.
+
+To see real requests, create a free URL at webhook.site and use it as the webhook URL.
+
 ## Architecture
 
 Every request follows the same path:
@@ -239,7 +288,7 @@ The services:
 - **ContrastCalculator** measures how readable two colors are together, with the WCAG formula.
 - **FigmaService** reads the color and text styles of a Figma file and saves them as tokens.
 - **AliasResolver** checks aliases like `{primary-500}` and finds the value they lead to.
-- **VersionPublisher** copies all tokens into a new version. Versions never change after that.
+- **VersionPublisher** copies all tokens into a new version. Versions never change after that. Then it calls **WebhookNotifier**, which queues one **SendWebhook** job per webhook.
 - **TokenExporter** turns a version into a file and caches the result. Each format has its own class in `app/Exporters`, and they all follow the same `Exporter` interface (`export()` and `contentType()`). To add a format, write one class and add it to `TokenExporter::FORMATS`.
 
 When a color changes, **TokenObserver** automatically recalculates its contrast pairs.

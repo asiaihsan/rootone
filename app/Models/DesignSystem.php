@@ -50,6 +50,11 @@ class DesignSystem extends Model
         return $this->hasMany(ContrastPair::class);
     }
 
+    public function webhooks(): HasMany
+    {
+        return $this->hasMany(Webhook::class);
+    }
+
     public function versions(): HasMany
     {
         return $this->hasMany(Version::class);

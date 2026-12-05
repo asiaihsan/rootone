@@ -50,4 +50,10 @@ class DesignSystemPolicy
     {
         return $system->roleOf($user) === Role::Owner;
     }
+
+    // Webhooks have a secret and send data to other servers, so only owners may see or change them.
+    public function manageWebhooks(User $user, DesignSystem $system): bool
+    {
+        return $system->roleOf($user) === Role::Owner;
+    }
 }

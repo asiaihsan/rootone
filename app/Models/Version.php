@@ -21,6 +21,11 @@ class Version extends Model
         static::updating(fn () => throw new LogicException('Versions can never be changed.'));
     }
 
+    public function designSystem(): BelongsTo
+    {
+        return $this->belongsTo(DesignSystem::class);
+    }
+
     public function publisher(): BelongsTo
     {
         return $this->belongsTo(User::class, 'published_by');

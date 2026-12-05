@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\FigmaController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\TokenController;
 use App\Http\Controllers\Api\VersionController;
+use App\Http\Controllers\Api\WebhookController;
 use Illuminate\Support\Facades\Route;
 
 // Every URL in this file starts with /api/v1 (set in bootstrap/app.php).
@@ -37,7 +38,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/systems/{system}', [DesignSystemController::class, 'update'])->can('update', 'system');
     Route::delete('/systems/{system}', [DesignSystemController::class, 'destroy'])->can('delete', 'system');
 
-    // scopeBindings: {user} and {token} must belong to {system}, otherwise 404.
+    // scopeBindings: {user}, {token} and {webhook} must belong to {system}, otherwise 404.
     Route::scopeBindings()->group(function () {
         Route::get('/systems/{system}/members', [MemberController::class, 'index'])->can('view', 'system');
         Route::post('/systems/{system}/members', [MemberController::class, 'store'])->can('manageMembers', 'system');
@@ -50,6 +51,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/systems/{system}/tokens/{token}', [TokenController::class, 'show'])->can('view', 'system');
         Route::patch('/systems/{system}/tokens/{token}', [TokenController::class, 'update'])->can('editContent', 'system');
         Route::delete('/systems/{system}/tokens/{token}', [TokenController::class, 'destroy'])->can('editContent', 'system');
+
+        // Owners only. Called when a version is published.
+        Route::middleware('can:manageWebhooks,system')->group(function () {
+            Route::get('/systems/{system}/webhooks', [WebhookController::class, 'index']);
+            Route::post('/systems/{system}/webhooks', [WebhookController::class, 'store']);
+            Route::get('/systems/{system}/webhooks/{webhook}', [WebhookController::class, 'show']);
+            Route::patch('/systems/{system}/webhooks/{webhook}', [WebhookController::class, 'update']);
+            Route::delete('/systems/{system}/webhooks/{webhook}', [WebhookController::class, 'destroy']);
+            Route::get('/systems/{system}/webhooks/{webhook}/deliveries', [WebhookController::class, 'deliveries']);
+        });
     });
 
     Route::post('/systems/{system}/contrast-pairs', [ContrastController::class, 'store'])->can('editContent', 'system');

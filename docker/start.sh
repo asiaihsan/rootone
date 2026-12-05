@@ -15,4 +15,7 @@ fi
 # Every start: add new tables, if there are any.
 php artisan migrate --force
 
+# The queue worker sends webhooks in the background. If it ever stops, it starts again.
+(while true; do php artisan queue:work --sleep=1 --tries=3; sleep 1; done) &
+
 exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload
