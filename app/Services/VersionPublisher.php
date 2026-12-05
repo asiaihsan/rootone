@@ -20,7 +20,8 @@ class VersionPublisher
             'snapshot' => $system->tokens()->with('aliasOf')->orderBy('name')->get()
                 ->map(fn ($token) => [
                     ...$token->only(['name', 'type', 'value', 'group', 'description']),
-                    // Only aliases get this key, so older versions still compare cleanly.
+                    // Only tokens that use these get the key, so older versions still compare cleanly.
+                    ...($token->dark_value !== null ? ['dark_value' => $token->dark_value] : []),
                     ...($token->aliasOf ? ['alias_of' => $token->aliasOf->name] : []),
                 ])
                 ->toArray(),

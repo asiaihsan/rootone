@@ -43,14 +43,36 @@ class TokenExporter
 
     private function toCss(array $tokens): string
     {
-        $lines = array_map(function ($token) {
-            // An alias points to the other CSS variable, so changing one changes both in the browser.
-            $value = isset($token['alias_of']) ? "var(--{$token['alias_of']})" : $token['value'];
+        // An alias points to the other CSS variable, so changing one changes both in the browser.
+        $light = array_map(fn ($token) => [$token['name'], isset($token['alias_of']) ? "var(--{$token['alias_of']})" : $token['value']], $tokens);
 
-            return "  --{$token['name']}: $value;\n";
-        }, $tokens);
+        // Dark mode only repeats the tokens that change. Aliases are left out: their var()
+        // already follows the dark value of the token they refer to.
+        $dark = array_map(
+            fn ($token) => [$token['name'], $token['dark_value']],
+            array_filter($tokens, fn ($token) => isset($token['dark_value']) && ! isset($token['alias_of'])),
+        );
 
-        return ":root {\n".implode('', $lines)."}\n";
+        $css = $this->cssBlock(':root', $light);
+
+        if ($dark) {
+            // 1. Follows the setting of the device, unless the site forces light mode.
+            // 2. The site can force dark mode with <html data-theme="dark">.
+            $css .= "\n@media (prefers-color-scheme: dark) {\n"
+                .$this->cssBlock(':root:not([data-theme="light"])', $dark, '  ')
+                ."}\n\n"
+                .$this->cssBlock('[data-theme="dark"]', $dark);
+        }
+
+        return $css;
+    }
+
+    // One CSS rule, like ":root {\n  --white: #FFFFFF;\n}\n"
+    private function cssBlock(string $selector, array $variables, string $indent = ''): string
+    {
+        $lines = array_map(fn ($variable) => "$indent  --$variable[0]: $variable[1];\n", $variables);
+
+        return "$indent$selector {\n".implode('', $lines)."$indent}\n";
     }
 
     private function toJson(array $tokens): string
@@ -58,12 +80,23 @@ class TokenExporter
         $values = [];
 
         foreach ($tokens as $token) {
-            // A font shorthand is split into its parts, so apps can use them one by one.
-            // Everything else stays a plain value, like "primary-500": "#1E3A5F".
-            $font = $token['type'] === 'typography' ? FontShorthand::parse($token['value']) : null;
-            $values[$token['name']] = $font ?? $token['value'];
+            $light = $this->jsonValue($token, $token['value']);
+
+            // A token with a dark value gets both: {"light": "#FFFFFF", "dark": "#111827"}.
+            $values[$token['name']] = isset($token['dark_value'])
+                ? ['light' => $light, 'dark' => $this->jsonValue($token, $token['dark_value'])]
+                : $light;
         }
 
         return json_encode((object) $values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+    }
+
+    // A font shorthand is split into its parts, so apps can use them one by one.
+    // Everything else stays a plain value, like "#1E3A5F".
+    private function jsonValue(array $token, string $value): string|array
+    {
+        $font = $token['type'] === 'typography' ? FontShorthand::parse($value) : null;
+
+        return $font ?? $value;
     }
 }

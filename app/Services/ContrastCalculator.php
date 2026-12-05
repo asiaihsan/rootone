@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ContrastLevel;
+use App\Models\Token;
 
 // Measures how readable one color is on top of another, using the WCAG formula.
 class ContrastCalculator
@@ -20,6 +21,19 @@ class ContrastCalculator
         $ratio = floor($ratio * 100) / 100;
 
         return ['ratio' => $ratio, 'level' => ContrastLevel::fromRatio($ratio)];
+    }
+
+    // Checks two color tokens in light mode and, if one of them has a dark value, in dark mode.
+    // In dark mode a token without a dark value keeps its normal value.
+    /** @return array{ratio: float, level: ContrastLevel, dark_ratio: ?float, dark_level: ?ContrastLevel} */
+    public function checkTokens(Token $foreground, Token $background): array
+    {
+        $light = $this->check($foreground->value, $background->value);
+        $dark = $foreground->dark_value || $background->dark_value
+            ? $this->check($foreground->dark_value ?? $foreground->value, $background->dark_value ?? $background->value)
+            : ['ratio' => null, 'level' => null];
+
+        return [...$light, 'dark_ratio' => $dark['ratio'], 'dark_level' => $dark['level']];
     }
 
     // How bright a color looks to the human eye: 0 is black, 1 is white.

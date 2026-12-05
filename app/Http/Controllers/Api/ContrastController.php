@@ -29,18 +29,21 @@ class ContrastController extends Controller
     {
         $foreground = $system->tokens()->find($request->validated('foreground_token_id'));
         $background = $system->tokens()->find($request->validated('background_token_id'));
-        $result = $this->calculator->check($foreground->value, $background->value);
+        $result = $this->calculator->checkTokens($foreground, $background);
 
-        if ($result['level'] === ContrastLevel::Fail) {
-            throw ValidationException::withMessages([
-                'contrast' => "The contrast is only {$result['ratio']}:1. It must be at least 3:1.",
-            ]);
+        // The pair must be readable in light mode and, if it is different, in dark mode too.
+        foreach (['' => 'light', 'dark_' => 'dark'] as $prefix => $mode) {
+            if ($result[$prefix.'level'] === ContrastLevel::Fail) {
+                throw ValidationException::withMessages([
+                    'contrast' => "In $mode mode the contrast is only {$result[$prefix.'ratio']}:1. It must be at least 3:1.",
+                ]);
+            }
         }
 
         $pair = $system->contrastPairs()->create([...$request->validated(), ...$result]);
 
-        $warning = $result['level'] === ContrastLevel::AALarge
-            ? 'Below 4.5:1. Use this pair for large text only.'
+        $warning = in_array(ContrastLevel::AALarge, [$result['level'], $result['dark_level']], true)
+            ? 'Below 4.5:1'.($result['dark_level'] === ContrastLevel::AALarge ? ' in dark mode' : '').'. Use this pair for large text only.'
             : null;
 
         return (new ContrastPairResource($pair))
@@ -53,8 +56,9 @@ class ContrastController extends Controller
     {
         $pairs = $system->contrastPairs()->with(['foreground', 'background'])->get();
 
+        // A pair counts by its worse result: a pair that fails in dark mode is "failed".
         $count = fn (ContrastLevel ...$levels) => $pairs
-            ->filter(fn ($pair) => in_array($pair->level, $levels, true))
+            ->filter(fn ($pair) => in_array($pair->worstLevel(), $levels, true))
             ->count();
 
         return response()->json(['data' => [

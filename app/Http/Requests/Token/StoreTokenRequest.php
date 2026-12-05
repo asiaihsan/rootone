@@ -21,6 +21,7 @@ class StoreTokenRequest extends FormRequest
             ],
             'type' => ['required', Rule::enum(TokenType::class)],
             'value' => ['bail', 'required', 'string', 'max:255', new ValidTokenValue],
+            'dark_value' => ['nullable', 'string', 'max:255', new ValidTokenValue], // checked like value
             'group' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:1000'],
         ];
@@ -38,6 +39,10 @@ class StoreTokenRequest extends FormRequest
 
             if ($error) {
                 $validator->errors()->add('value', $error);
+            }
+
+            if ($error = $aliases->darkError($this->input('value'), $this->input('dark_value'))) {
+                $validator->errors()->add('dark_value', $error);
             }
         }];
     }

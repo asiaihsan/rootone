@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Token;
 
 use App\Enums\TokenType;
+use App\Models\Token;
 use App\Rules\ValidTokenValue;
 use App\Services\AliasResolver;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,8 +19,12 @@ class UpdateTokenRequest extends FormRequest
     {
         $token = $this->route('token');
         $value = $token->aliasOf ? '{'.$token->aliasOf->name.'}' : $token->value;
-
         $this->mergeIfMissing(['type' => $token->type->value, 'value' => $value]);
+
+        // Keep the dark value too, but not when the token is (or becomes) an alias:
+        // then the dark value comes from the token it refers to.
+        $isAlias = Token::aliasName($this->input('value')) !== null;
+        $this->mergeIfMissing(['dark_value' => $isAlias || $token->aliasOf ? null : $token->dark_value]);
     }
 
     public function rules(): array
@@ -34,6 +39,7 @@ class UpdateTokenRequest extends FormRequest
             ],
             'type' => ['required', Rule::enum(TokenType::class)],
             'value' => ['bail', 'required', 'string', 'max:255', new ValidTokenValue],
+            'dark_value' => ['nullable', 'string', 'max:255', new ValidTokenValue], // checked like value
             'group' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:1000'],
         ];
@@ -51,6 +57,10 @@ class UpdateTokenRequest extends FormRequest
 
             if ($error) {
                 $validator->errors()->add('value', $error);
+            }
+
+            if ($error = $aliases->darkError($this->input('value'), $this->input('dark_value'))) {
+                $validator->errors()->add('dark_value', $error);
             }
         }];
     }

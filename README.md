@@ -133,6 +133,42 @@ The API shows both the alias and the value it leads to:
 - In a bulk import, an alias may refer to a token earlier in the same list.
 - Exports: CSS keeps the link (`--button-bg: var(--primary-500);`), JSON gives the final value (`"button-bg": "#1E3A5F"`).
 
+## Dark mode
+
+Any token can have a `dark_value`. It is checked the same way as `value`, so a color needs a hex code. Leave it empty if the token looks the same in dark mode.
+
+```json
+{ "name": "surface", "type": "color", "value": "#FFFFFF", "dark_value": "#111827" }
+```
+
+- An alias can't have its own dark value: it takes the one of the token it refers to, and follows its changes.
+- Contrast pairs are checked in both modes. Creating a pair fails if either mode is below 3:1. The answer shows `ratio`/`level` and `dark_ratio`/`dark_level`; in the audit a pair counts by its worse result.
+
+The CSS export adds two blocks with only the tokens that change:
+
+```css
+:root {
+  --surface: #FFFFFF;
+  --card-bg: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface: #111827;
+  }
+}
+
+[data-theme="dark"] {
+  --surface: #111827;
+}
+```
+
+- By default the page follows the device setting.
+- `<html data-theme="dark">` forces dark mode, and `<html data-theme="light">` forces light mode.
+- Put `data-theme` on `<html>`, so aliases like `--card-bg` switch too.
+
+The JSON export gives both values: `"surface": { "light": "#FFFFFF", "dark": "#111827" }`. Tokens without a dark value stay a plain value.
+
 ## Figma sync
 
 Set `figma_file_key` and `figma_token` on a system (`PATCH /systems/{system}`), then call `POST /systems/{system}/figma/sync`.

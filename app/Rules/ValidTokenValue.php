@@ -24,13 +24,17 @@ class ValidTokenValue implements DataAwareRule, ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
+        // "value" or "dark_value", and in a bulk import "tokens.0.value" -> "value"
+        $field = Str::afterLast($attribute, '.');
+
         // An alias like "{primary-500}" is checked by the form request (AliasResolver).
-        if (Token::aliasName($value) !== null) {
+        // Only "value" can be an alias: an alias takes its dark value from the token it refers to.
+        if ($field === 'value' && Token::aliasName($value) !== null) {
             return;
         }
 
-        // "value" -> "type", and in a bulk import "tokens.0.value" -> "tokens.0.type"
-        $type = data_get($this->data, Str::replaceLast('value', 'type', $attribute));
+        // "value" -> "type", and in a bulk import "tokens.0.dark_value" -> "tokens.0.type"
+        $type = data_get($this->data, Str::replaceLast($field, 'type', $attribute));
         $type = is_string($type) ? TokenType::tryFrom($type) : null;
 
         // If the type itself is wrong, the rule on "type" already reports it.

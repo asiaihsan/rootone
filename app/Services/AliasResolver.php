@@ -37,13 +37,28 @@ class AliasResolver
         return null;
     }
 
-    // The data to save. An alias gets alias_of_id and a copy of the value it refers to.
+    // An alias can't have its own dark value: it takes the one of the token it refers to.
+    public function darkError(string $value, ?string $darkValue): ?string
+    {
+        $name = Token::aliasName($value);
+
+        return $name && $darkValue !== null
+            ? "An alias takes its dark value from $name. Leave dark_value empty."
+            : null;
+    }
+
+    // The data to save. An alias gets alias_of_id and a copy of the values it refers to.
     // A normal value clears alias_of_id, so the token stops being an alias.
     public function resolve(DesignSystem $system, array $data): array
     {
         $name = Token::aliasName($data['value']);
         $target = $name ? $system->tokens()->firstWhere('name', $name) : null;
 
-        return [...$data, 'value' => $target?->value ?? $data['value'], 'alias_of_id' => $target?->id];
+        return [
+            ...$data,
+            'value' => $target ? $target->value : $data['value'],
+            'dark_value' => $target ? $target->dark_value : $data['dark_value'] ?? null,
+            'alias_of_id' => $target?->id,
+        ];
     }
 }

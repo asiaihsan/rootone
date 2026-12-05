@@ -574,6 +574,72 @@
           }
         },
         {
+          "name": "Add a dark value to white",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{white_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dark_value\": \"#111827\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Bad dark value gives 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/systems/{{system}}/tokens/{{white_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dark_value\": \"black\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Show alias (its value followed the update)",
           "event": [
             {
@@ -738,7 +804,7 @@
           }
         },
         {
-          "name": "Create contrast pair",
+          "name": "Create contrast pair (checked in light and dark mode)",
           "event": [
             {
               "listen": "test",
@@ -1002,7 +1068,7 @@
           }
         },
         {
-          "name": "Export JSON of my system (fonts split into parts)",
+          "name": "Export JSON of my system (fonts split, light and dark values)",
           "event": [
             {
               "listen": "test",
@@ -1026,7 +1092,7 @@
           }
         },
         {
-          "name": "Export CSS of my system (aliases use var())",
+          "name": "Export CSS of my system (aliases use var(), dark mode blocks)",
           "event": [
             {
               "listen": "test",

@@ -24,6 +24,7 @@ class ImportTokensRequest extends FormRequest
             ],
             'tokens.*.type' => ['required', Rule::enum(TokenType::class)],
             'tokens.*.value' => ['bail', 'required', 'string', 'max:255', new ValidTokenValue],
+            'tokens.*.dark_value' => ['nullable', 'string', 'max:255', new ValidTokenValue], // checked like value
             'tokens.*.group' => ['nullable', 'string', 'max:100'],
             'tokens.*.description' => ['nullable', 'string', 'max:1000'],
         ];
@@ -45,6 +46,10 @@ class ImportTokensRequest extends FormRequest
 
                 if ($error) {
                     $validator->errors()->add("tokens.$i.value", $error);
+                }
+
+                if ($error = $aliases->darkError($token['value'], $token['dark_value'] ?? null)) {
+                    $validator->errors()->add("tokens.$i.dark_value", $error);
                 }
 
                 $earlier[$token['name']] = $token['type'];

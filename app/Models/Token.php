@@ -13,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // A design token (a color, a spacing...). Not a login token: Sanctum handles those.
-// An alias is a token that refers to another one, like button-bg -> primary-500. Its "value"
-// column always holds the value of the token it refers to, kept up to date by TokenObserver.
-#[Fillable(['name', 'type', 'value', 'alias_of_id', 'group', 'description', 'source'])]
+// An alias is a token that refers to another one, like button-bg -> primary-500. Its "value" and
+// "dark_value" always hold the values of the token it refers to, kept up to date by TokenObserver.
+// dark_value is optional: null means the token looks the same in dark mode.
+#[Fillable(['name', 'type', 'value', 'dark_value', 'alias_of_id', 'group', 'description', 'source'])]
 #[ObservedBy(TokenObserver::class)] // recalculates contrast and updates aliases when a value changes
 class Token extends Model
 {

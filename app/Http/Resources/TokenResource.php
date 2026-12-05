@@ -14,6 +14,7 @@ class TokenResource extends JsonResource
             'name' => $this->name,
             'type' => $this->type,
             'value' => $this->value, // for an alias: the value of the token it refers to
+            'dark_value' => $this->dark_value, // null: the same in dark mode
             'alias_of' => $this->aliasOf?->name, // like "primary-500", or null
             'group' => $this->group,
             'description' => $this->description,
